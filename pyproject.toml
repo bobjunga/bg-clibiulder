@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bg-cliBuilder"
+version = "0.1.0"
+description = "An argparse alternative that requires much less coding overhead"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+
+authors = [
+  {name = "Robert E. Griffith"}
+]
+
+dependencies = [
+  "httpx>=0.28",
+]
+
+[tool.setuptools]
+packages = ["bg_cliBuilder"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+bg_cliBuilder = [
+  "*.globalBashCompletion",
+]
+
+# [tool.setuptools.data-files]
+# "share/man/man1" = [
+#   "man/bg-cliBuilder.1",
+# ]

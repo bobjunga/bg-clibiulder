@@ -1,0 +1,62 @@
+#!/bin/bash
+
+function clean() {
+	rm -rf \
+		build \
+		dist \
+		*.egg-info \
+		bg_cliBuilder.egg-info \
+		bg_cliBuilder/__pycache__ \
+		.bglocal/venv
+}
+
+function freshVenv() {
+	[ "$VIRTUAL_ENV" ] && deactivate >/dev/null 2>/dev/null
+	mkdir -p .bglocal
+	rm -rf .bglocal/venv
+	python3 -m venv .bglocal/venv
+	source .bglocal/venv/bin/activate
+}
+
+
+case $1 in
+	clean)
+		clean
+		;;
+
+	build)
+		clean
+		freshVenv
+		python3 -m pip install -U pip setuptools wheel build
+		python3 -m build
+		;;
+
+
+	test)
+		freshVenv
+
+		if ! compgen -G "dist/*.whl" >/dev/null; then
+      echo "No wheel found in dist/. Run: $0 build" >&2
+      exit 1
+    fi
+
+    python3 -m pip install dist/*.whl
+
+		(cd /tmp && python3 -c 'import bg_cliBuilder; print(bg_cliBuilder.__file__)')
+		;;
+
+		publish)
+			clean
+			freshVenv
+			python3 -m pip install -U pip setuptools wheel build twine
+			python3 -m build
+			python3 -m twine check dist/*
+			python3 -m twine upload dist/*
+			;;
+
+	*)
+		echo "usage: $0 {clean|build|test|publish}" >&2
+		exit 2
+		;;
+
+esac
