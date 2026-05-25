@@ -2,8 +2,7 @@
 
 import sys
 from pathlib import Path
-from bg_cliBuilder import CliBuilder, opt, pos
-from bg_cliHelpers import bgtrace, bgnormstr, ExpectedException
+from bg_cliBuilder import CliBuilder, opt, pos, bgtrace, bgnormstr, ExpectedException
 
 
 # These are mockup completers. In the real bg-agent command they make calls into

@@ -1,0 +1,38 @@
+function bgpy_clean() {
+	rm -rf \
+		build \
+		dist \
+		*.egg-info \
+		bg_cliBuilder.egg-info \
+		bg_cliBuilder/__pycache__ \
+		.bglocal/venv
+}
+
+function bgpy_freshVenv() {
+	[ "$VIRTUAL_ENV" ] && deactivate >/dev/null 2>/dev/null
+	mkdir -p .bglocal
+	rm -rf .bglocal/venv
+	python3 -m venv .bglocal/venv
+	source .bglocal/venv/bin/activate
+}
+
+function bgpy_vinstall() {
+  if [[ "${VIRTUAL_ENV:-}" ]]; then
+    mkdir -p .bglocal
+  	python3 -m venv .bglocal/venvDev
+  	source .bglocal/venvDev/bin/activate
+  fi
+
+  if grep -Eq '^[[:space:]]*dev[[:space:]]*=' pyproject.toml; then
+      pip install -e '.[dev]'
+  else
+      pip install -e .
+  fi
+}
+
+################################################################################
+## main
+
+quickFlag="$1"
+
+bgpy_vinstall()

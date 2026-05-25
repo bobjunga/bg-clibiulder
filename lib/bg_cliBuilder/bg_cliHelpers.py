@@ -8,10 +8,16 @@ import platform
 import inspect
 import textwrap
 import traceback
-import httpx
 from pathlib     import Path
 from textwrap    import dedent, fill
 from typing      import Optional
+
+
+
+#------------------------------------------------------------------------------
+def exceptionIsA(exc, fqcn:str):
+    cls = type(exc)
+    return f"{cls.__module__}.{cls.__name__}" == fqcn
 
 
 #------------------------------------------------------------------------------
@@ -19,7 +25,7 @@ from typing      import Optional
 def formatException(e: Exception, indent='') -> str:
     t = type(e).__name__
 
-    if isinstance(e, httpx.HTTPStatusError):
+    if exceptionIsA(e, "httpx.HTTPStatusError"):
         parts = [t]
 
         req = e.request
@@ -38,7 +44,7 @@ def formatException(e: Exception, indent='') -> str:
         if body:
             msg += f"\nresponse_body: {body}"
 
-    elif isinstance(e, httpx.HTTPError):
+    elif exceptionIsA(e, "httpx.HTTPError"):
         parts = [t]
         req = getattr(e, "request", None)
         if req is not None:
