@@ -4,10 +4,12 @@ function clean() {
 	rm -rf \
 		build \
 		dist \
+		.mypy_cache \
 		*.egg-info \
-		bg_cliBuilder.egg-info \
-		bg_cliBuilder/__pycache__ \
+		lib/bg_cliBuilder.egg-info \
+		lib/bg_cliBuilder/__pycache__ \
 		.bglocal/venv
+
 }
 
 function freshVenv() {
