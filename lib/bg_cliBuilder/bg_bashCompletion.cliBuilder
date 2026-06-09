@@ -1,212 +1,36 @@
+#!/bin/bash
 # this files contains completion functions that implement a style of completion that delegates to the cmd
+# and provides extra feature like completion comments
+# This file was copied from bg-core circa May 2026. It is distributed with the python
+# package bg-cliBuilder and installed with the --installBashCompletion options of a
+# command that uses CliBuilder to manage its cli arguments.
+#
+# Its meant to co-exist with the version from bg-core if that is installed
+#  * if bg-core is installed on a host, completion should work automatically
+#    and the user will probably not invoke --installBashCompletion
+#  * if bg-core is *not* installed a user may be motivated to invoke --installBashCompletion
+#    in this case this file will be sourced in the user's .bashrc
+#  * This file will not overwrite a newer version of the functions.
 
 declare -gA _bgbcData
 
+# guard against overwriting a newer version of this library. This is needed because
+# it is distributed is several places.
+#   * bg-core: this is the prefered version. It installs the support globally on the host
+#   * CliBuilder python package. Python cmds using CliBuilder class automatically
+#     get an --installBashCompletion option that modifies the users .bashrc to
+#     source this file.
+if (( ${_bgbcData[version]:-0} > 1 )); then
+	return 0
+fi
+_bgbcData[version]=1
 
-# MAN(3.bashFunction) _bgbc-complete-viaCmdDelegation
-# FUNCMAN_ALIAS bg_bashCompletion
-# usage: complete -F _bgbc-complete-viaCmdDelegation <cmdName>
-# This is a bash completion handler for commands that process their own completion by being invoked with
-# special out of band command line options. When the command is invoked with the first argument set to
-# -hbOOBCompGen it is expected to analyze the rest of the command line and return suggestions on stdout.
-#      <cmd> -hbOOBCompGen <cword> <cmd> <arg1> ... <argN>
-# The <cmd> responds by writing to stdout a list of suggests separated by whitespace. The list can also
-# include directives of the form '$(<directive> [<args...>])'. For example '$(doFilesAndDirs)'
-#
-# Commands written in this way make it easier to maintain the completion function because completion and
-# command code are together. There is potential that the same parameter processing code can do both
-# completion suggestions and also provide the variables that the command acts on when it is ran in the
-# normal way.
-#
-# This is an "out of band" mechanism because it is a function that is in the domain of computers and software
-# as opposed to the business domain of what ever the command is meant to do (which may coincidentally be in
-# the computer/software domain but does not need to be.). Put another way, every command should provide
-# completion suggestions regardless of what the command does. Its a function of being a command, not a function
-# of what the command does.
-#
-# Cmd Invocation:
-#   This bc handler function will call the <cmd> that its registered to perform complation on like this.
-#      <cmd> -hbOOBCompGen <cword>  <cmd> <arg1> ... <argN>
-#      '-------------------------'  '---------------------'
-#                                   < this is the cmline  >
-#   The command should be written to respond to the -hbOOBCompGen option by analyzing the cmdline passed in
-#   at the <cword> token position. The <cword> that this command will not be messed up by COMP_WORDBREAKS
-#   but instead will follow exactly how bash breaks up tokens when invoking a command.
-#
-#   bg-core style bash script commands typically call invokeOutOfBandSystem "$@" which handles -hbOOBCompGen
-#   and exits so that the script body after that call will not be ran. If the script defines the
-#   oob_printBashCompletion() function, the author can manually analyze and produce suggestions. Then trend is
-#   for script to not do that but to instead document the usage syntax and let invokeOutOfBandSystem perform
-#   the completion base on that.
-#
-# Cmd Output:
-#    The <cmd> should respond to being invoked with the --hbOOBCompGen syntax described above by
-#    writing a series of tokens to its standard out. The prevailing IFS (typically space, tab, newline)
-#    will be used to delimit the tokens except for directives of the form \$(<directive> p1 p2 .. )
-#    which can contain spaces and tabs between the (). All tokens are either suggestions or $(<directives>)
-#    or comments that are surrounded by <> like <myComment>
-#
-# Suggestions:
-#    any words that would be valid for the current position being editted should be written to stdout.
-#    The <cmd> does not need to eliminate ones that do not match what the user has typed so far. The list will
-#    be filtered by what the user has typed so far automatically. Whitespace needs to be escaped with
-#    URL encoding (i.e. space is %20)
-#    Processing of Suggetions:
-#       <word>%3A : this word will not terminate the postion being edited if the user chooses it. Instead
-#                   the cursor will stay at the end of <word> and the completion routine will continue
-#                   to be called on this word until the user types another character. When the user
-#                   types space, completion will advance to the next position
-#       <word>%20 : this word will terminate the postion if selected. %20 can be used to specify a space
-#                   anywhere in the word but when its at the end, it has the effect of moving the user
-#                   to the next position
-#       auto space adding: If the end of the word is neither %3A nor %20 a space may be added automatically
-#                   unless some directive is in effect that changes that default.
-#       URL decoding: returned tokens are delimited by characters in the user's IFS. If you want a suggestion
-#                   to include one of those characters you should replace it with its URL encoded token.
-#                       space   = %20
-#                       tab     = %09
-#                       linefed = %0A
-#       relative cur fixup: If the word being completed (cur) contains a COMP_WORDBREAKS character like
-#                   = or :, this will fix up sugesstions that are relative to the beginning of the word.
-#       <<token>> : ex <filename> . If a token is surronded by <> is will not be considered a suggestion
-#                   but rather a comment the same as if $(comment <token>) had been used. See comment directive.
-# .SH $(cur <partCur>) Directive:
-#    Normally suggestions are the full words of the position being completed. This directive specifies that
-#    the suggestions should be taken as a partial token relative to some last part of the token.
-#         echo "\$(cur:${cur#'myCompletedPrefix'})"
-#
-#    Note that some BC routines rely on : being in COMP_WORDBREAKS to complete the parts before and after the
-#    : separately. This functions bypasses all of that so that words are only broken on IFS the same as bash
-#    uses to create the actual cmd argument in th invocation. COMP_WORDBREAKS seems like a hopelessly broken
-#    mechanism. The cur directive tells the BC processor exactly what the remaining suffix being completed is
-#    without the BC processor needing to know what COMP_WORDBREAKS to use to figure it out on its own.
-#
-#    For example, to complete a term like <name>:<value>
-#       if [[ ! "$cur" =~ : ]]; then
-#          echo "name1: name2: somthingElse \$(nextBreakChar :)"
-#       else
-#          echo "\$(cur ${cur#*:}) val1 val2 val3"
-#       fi
-#       At first the user selects from a list of <names>. If a suggestion without a trailing : is choosen, (like
-#       'somthingElse' in this example) the token will be completed and the cursor will more to the next token
-#       position. If, on the other hand, a suggestion that ends in a : is choosen the cursor will stay on this token
-#       to complete it further.  After a current token contains a :, the user sees a list of <value> (without <name>:
-#       prefix) to choose from to complete the token.
-#
-# .SH $(prefix:<word>) and $(suffix:<word>) Directives:
-#    any suggestions that come after this will have <word> prepended or appended up until another directive
-#    changes the prefix/suffix.
-#
-# .SH $(_filedir [-d]) Directive:
-#    complete on path names relative to the user's PWD.
-#    $(doFilesAndDirs) : synonym for $(_filedir)
-#    $(doDirs)         : synonym for $(_filedir -d)
-#
-# .SH $(replace <token>) Directive:
-#    causes the current word being editted to be replaced by <token>
-#    Note that what Bash considers the current word can be a little strange and I have found no way to
-#    make readline/bash change more that what it thinks is the token being edited
-#    Bash's notion of the token does not include the characters at the cursor or after. Only characters
-#    behind the cursor can be changed.
-#    The token that is being edited goes back to the first character that is in COMP_WORDBREAKS. Typically
-#    on Ubuntu, that includes ':' and '='. So even though in "<cmd> name:value p2" "name:value" will be
-#    passed to <cmd> as one argument, readline/bash completion will treat name : and value as separate
-#    tomkens and depending on where the cursor is on that token, either "name" or "value" will be replaced.
-#
-# .SH $(usingListmode <separatorChar>) Directive:
-#    complete a token where the user can enter multiple choices separated by the <separatorChar>.
-#    For example echo "$(usingListmode ,) one two three four", will prompt the user for one of those
-#    4 suggestions and then gives the user a choice to enter a , to continue or a space to end the list. Then
-#    the remaining 3 suggestions , etc...
-#
-# .SH $(nextBreakChar <brchar>) Directive:
-#    This makes it so that after the current word is completed, a <brchar> will be automatically appended and
-#    the cursor will stay on the token for the user to complete more parts of the token.
-#    This is often used in conjunction with the '$(cur:)' directive to provide suggestions for the additional
-#    parts. See that section for an example.
-#
-# .SH $(nospace) Directive:
-#    dont atomatically move to the next token when a user chooses a suggestion. Normally you want this on
-#    and use other mechanisms to determine when the token is compete.
-#
-#    If a suggestion explicitly ends in %20 (which is the escape sequence for a space) then the cursor will move
-#    to the next token position regardless of the state of this dirrective. Likewise, if the suggestion ends in
-#    %3A (the escape sequence for :), then the cursor will stay on the current token.
-#
-#    See the "\$(nextBreakChar)" and "\$(cur:)" directives which is the prefered way of doing multipart tokens.
-#
-# .SH $(emptyIsAnOption) Directive:
-#    If the current position is blank, dont start filling it in until the user enters at least one character.
-#    If the suggestions are "on off" without this, the o would be filled in automatically but with this directive
-#    it will not be. Likewise, if the validWords has just one entry, this prevents it from being selected
-#    automatically
-#
-# .SH $(nosort) Directive:
-#    Display the suggestions to the user in the order shown instead of sorting them.
-#    bash prior to 4.4, not support this but on those systems, this will cause AA to be prepended to
-#    comment tokens so that they are more likely to appear before real suggestions.
-#
-# .SH $(comment <token>) Directive:
-#    Display <token> among the suggestions but in a way that it can not be choosen and the user can
-#    tell that it is not a suggestion but rather information about the completion being preformed.
-#    Typically this is used to indicate the cmd syntax by including the name of the parameter being
-#    completed.
-#    Note that wrapping a token in '<>' is a shortcut notation to this directive.
-#    For example <filename> is the same as "\$(comment filename)"
-#
-# .SH $(compgen <opts> ..) Directive:
-#    invoke comgen routines and use the results as suggestions.
-#
-# .SH $(compopt <opts>) Directive:
-#    invoke any compopt to affect the current completion. These changes are not permanent and only effect
-#    the current completion run.
-#
-# .SH $(_command_offset <pos>) Directive:
-#    _command_offset i sa function provided by the bash_completion project which restarts the completion taking the <pos> word
-#    as the start of the command. This is used by things like sudo that prefix another command.
-#
-# .SH $(<bashFunction>) Directives:
-#    if <bashFunction> is a sourced function, it is invoked, adding the results as suggestions.
-#    See bash_completion project for many useful functions that are available in many distros.
-#    Note that we do not support passing parameters on purpose to limit the ability of cmds to abuse
-#    this interface to modify the user's environment.
-#
-#
-# .SH oob_printBashCompletion:
-#    Authors of scripts that source /usr/lib/bg_core.sh can provide BC processing by defining a function oob_printBashCompletion()
-#    and calling invokeOutOfBandSystem "$@" early in the script.
-#    Note that the trend (circa 2020-10) is to not write manual algorithms as much but instead to rely on automatic parsing of usage
-#    syntax strings but it will always be possile to process the BC manually
-#    Example:
-#       function oob_printOptBashCompletion()
-#       {
-#           bgBCParse "<glean>" "$@"; set -- "${posWords[@]:1}"
-#           cmd="$1"
-#           case $cmd:$posCwords in
-#               *:1) echo "cmd1 cmd2 cmd3" ;;
-#
-#               cmd1:2) echo "subCmdA subCmdB" ;;
-#
-#               cmd2:2)  echo "update test listTemplates" ;;
-#               cmd2:*)
-#                   case $2:$((posCwords-2)) in
-#                       subCmdA:1) [[ "$cur" =~ ^- ]] && echo "--compare --dry-run"  ;;
-#                       subCmdB)  echo "\$(doFilesAndDirs)";;
-#                   esac
-#                   ;;
-#           esac
-#           exit
-#       }
-#
-# See Also:
-#    man(7) bg_cmdChainLoader.globalBashCompletion
-#    man(3) invokeOutOfBandSystem
-#    man(3) bgOptionsEndLoop
+
 function _bgbc-complete-viaCmdDelegation()
 {
 #_bgtrace "STARTing _bgbc-complete-viaCmdDelegation"
 #return
-#exec {BASH_XTRACEFD}>>/tmp/bgtrace.out
+#exec {BASH_XTRACEFD}>>$HOME/.bgtrace.out
 #export PS4='+${FUNCNAME[0]:-main}() | '
 #set -x
 
@@ -957,8 +781,8 @@ _bgSedTokenizingScript='
 # this is similar to the bgtrace* family of functions but BC functions should not source all the bg-core
 # functions into the user's envirnoment so a similar, stripped down version is included so that the
 # _bgbc-complete-viaCmdDelegation function can trace its activities.
-# This will only write to the default /tmp/bgtrace.out destination and only if it already exists.
-# Use 'bg-debugCntr trace on' to create that file and monitor BC activity with 'tail -f /tmp/bgtrace.out'
+# This will only write to the default $HOME/.bgtrace.out destination and only if it already exists.
+# Use 'bg-debugCntr trace on' to create that file and monitor BC activity with 'tail -f $HOME/.bgtrace.out'
 function __bgbc_trace()
 {
 	declare -gA _bgbcData
@@ -970,11 +794,9 @@ function __bgbc_trace()
 		[[ "$_bgBCTracefile" =~ stderr|stdout ]] && _bgBCTracefile=""
 	fi
 
-	if [ ! "$_bgBCTracefile" ] && [ -w "/tmp/bgtrace.out" ]; then
-		_bgBCTracefile="/tmp/bgtrace.out"
+	if [ ! "$_bgBCTracefile" ]; then
+		_bgBCTracefile="$HOME/.bgtrace.out"
 	fi
-
-	_bgBCTracefile="${_bgBCTracefile:-"/dev/null"}"
 
 	local msg="$*"
 	if [ "$timerFlag" ] && type -t bgtimerPrint &>/dev/null; then
@@ -996,9 +818,9 @@ function __bgbc_traceVars()
 # This is a helper utility to see the raw input that a script is provided for BC in the bgtrace output
 # Its illustrates how special characters are handled by bash and by the bash_completion project's
 # _get_comp_words_by_ref -n ",=:" function.
-# To use, create an (empty) file called bcTest
+# To use, create an (empty) file called bcTest to do completions against.
 #     $ source /usr/lib/bg_core.sh   # so that the script has access to bctraceVars
-#     $ source bg-debugCntr trace on:  # send trace output to /tmp/bgtrace.out (tail -f /tmp/bgtrace.out in another term)
+#     $ source bg-debugCntr trace on:  # send trace output to $HOME/.bgtrace.out (tail -f $HOME/.bgtrace.out in another term)
 #     $ touch bcTest
 #     $ chmod a+x bcTest
 #     $ complete -F _bgbc-complete-traceCompletion ./bcTest
@@ -1076,7 +898,7 @@ function _bgbc-complete-traceCompletion()
 function _bgbc-complete-traceCompletionWithTOKEN()
 {
 	_bgbc-complete-traceCompletion
-	COMPREPLY=("TOKEN")
+	COMPREPLY=("${bgTraceBCToken:-TOKEN}")
 	#COMPREPLY=("one:two")
 }
 

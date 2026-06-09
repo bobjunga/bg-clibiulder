@@ -1,0 +1,101 @@
+#!/bin/bash
+
+# See Also:
+#    man(3) _bgbc-complete-viaCmdDelegation
+
+function _bgtraceCli() {
+	banner="BGBC(cliBuilder): "
+	if (echo -n >> "$HOME/.bgtrace.out") &>/dev/null; then
+		echo "${banner}$*" >> $HOME/.bgtrace.out
+	fi
+}
+
+function _bg_subclassed_completionLoaderCliBuilder() {
+	local cmd="$1"
+
+	# inspect the cmd
+	local cmdPath cmdType
+	cmdPath="$(command -v "$cmd" 2>/dev/null || true)"
+	cmdType="$(type -t "$cmd")"
+
+	# Do we claim it as one of ours?
+	local isOneOfOurs
+	if [[ "$cmd" =~ [.]ut$ ]]; then
+		isOneOfOurs="1"
+	elif [[ "$cmdType" == "function" ]] && type "$cmd" | grep -q -E "(invokeOutOfBandSystem|hbOOBCompGen)"; then
+		isOneOfOurs="1"
+	elif [[ ! "$cmdPath" || ! -r "$cmdPath" ]]; then
+		isOneOfOurs=""
+	# bash scripts contain invokeOutOfBandSystem, python scripts contain CliBuilder
+	elif [[ "$cmdType" == "file" ]] && grep -a -q -E 'invokeOutOfBandSystem|CliBuilder' "$cmdPath"; then
+		isOneOfOurs="1"
+	fi
+
+
+	if [ "$isOneOfOurs" ]; then
+		# register our generic handler which invokes the command with the -hb syntax to ask it to provide the completion list
+		_bgtraceCli "BGBC: chain loading installing for '$cmd'"
+		complete -F _bgbc-complete-viaCmdDelegation "$cmd" # && return 124
+		# returning 124 tells bash to restart running specs for this cmd since we changed the completion specs
+
+		# this used to just return 124 instead of calling _bgbc-complete-viaCmdDelegation "$cmd" "$cur" "$prev"
+		# I had an intermitent bug where readline would enter an actual tab until I cntr-c and try again.
+		local cmd="${COMP_WORDS[0]}"
+		local cur="${COMP_WORDS[COMP_CWORD]}"
+		local prev="${COMP_WORDS[COMP_CWORD-1]}"
+		_bgbc-complete-viaCmdDelegation "$cmd" "$cur" "$prev"
+
+	# not ours so pass it off to the loader we replaced
+	elif [ "$_bg_subclassed_completionLoader_prevLoader" ]; then
+		_bgtraceCli "did not claim '$cmd' passing off to '$_bg_subclassed_completionLoader_prevLoader'"
+		# pass off to the chained loader that we replaced
+		$_bg_subclassed_completionLoader_prevLoader "$@"
+		return $? # ... to make sure we return the exit code from the chained loader
+
+	# not ours and there was no other loader installed so do the default action
+	else
+		type -t _completion_loader | grep -q 'function' && _completion_loader "$@"
+	fi
+}
+
+
+# This Global block installs the default completion function.
+# Since this is a secondary distribution of the BGBC driver, we detect if another
+# BGBC driver is already installed and leave it unchanged.
+
+_bgbcExistingLoader="$(complete -D -p 2>/dev/null)"
+
+# We are the first default - no default loader was installed before us
+if [[ ! "$_bgbcExistingLoader" ]]; then
+	_bgbcTrace "BGBC: installing the CliBuilder bash completion chain loader"
+	complete -o default -o bashdefault -D -F _bg_subclassed_completionLoader
+
+# some BGBC version is already loaded. It might be us, bg-core's or something else
+# in any case we do not change it
+elif [[ "$_bgbcExistingLoader" =~ -F[[:space:]]+_bg_subclassed_completionLoader ]]; then
+	_bgbcTrace "BGBC: '$_bgbcExistingLoader' is already installed. Leaving it"
+
+# some other project's default loader (like python's argparse) was loaded as a function
+# save it to chain load when the cmd is not ours
+elif [[ "$_bgbcExistingLoader" =~ (^|[[:space:]])-(F)[[:space:]]+([^[:space:]]+) ]]; then
+	_bg_subclassed_completionLoader_prevLoader="${BASH_REMATCH[3]}"
+	_bgbcTrace "BGBC: replacing a foreign BC loader and saving it to chain load '$_bg_subclassed_completionLoader_prevLoader'"
+	complete -o default -o bashdefault -D -F _bg_subclassed_completionLoader
+
+# some default loader is installed in a way this script does not handle.
+else
+	_bgbcTrace "BGBC(CliBuilder): failed to load default chain loader because the previous type is not a function"
+	cat <<-EOS
+		WARNING: the CliBuilder package's default bash completion loader was not installed
+		because there is already a default completion loader that is not a (-F)
+		type function. Since I dont know how to pass off to that loader, I will not replace it.
+				offending default loader = '$(complete -D -p)'
+
+		You can still enable completion for python scripts written with
+		CliBuilder by registering its completion function. If this had installed it would
+		have automatically registered the completion function for any script using CliBuilder.
+				complete -F _bgbc-complete-viaCmdDelegation <cmd>
+	EOS
+fi
+
+unset _bgbcExistingLoader

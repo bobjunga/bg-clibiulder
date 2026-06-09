@@ -31,7 +31,7 @@ script-files = [
 
 [tool.setuptools.package-data]
 bg_cliBuilder = [
-  "*.globalBashCompletion",
+  "*.cliBuilder",
 ]
 
 # [tool.setuptools.data-files]

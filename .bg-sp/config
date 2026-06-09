@@ -1,1 +1,9 @@
 projectType=package
+profileName=Junga
+projectName=bg-clibuilder
+packageName=bg-clibuilder
+companyName=Junga
+targetDists="focal noble"
+defaultDebRepo=Junga
+creationDate=
+createdBy=bobg

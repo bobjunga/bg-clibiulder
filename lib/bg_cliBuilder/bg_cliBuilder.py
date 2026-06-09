@@ -674,16 +674,16 @@ def installBashCompletion():
 
     # in deployment, the two scripts might be in inline strings.
 
-    bcScriptPath = files("bg_cliBuilder").joinpath("bg_bashCompletion.globalBashCompletion")
+    bcScriptPath = files("bg_cliBuilder").joinpath("bg_bashCompletion.cliBuilder")
     bcScript = bcScriptPath.read_text()
-    bcScriptPath = Path.home() / ".local" / "share" / "bg_cliBuilder" / "bg_bashCompletion.globalBashCompletion"
+    bcScriptPath = Path.home() / ".local" / "share" / "bg_cliBuilder" / "bg_bashCompletion.cliBuilder"
     if not bcScriptPath.exists():
         bcScriptPath.parent.mkdir(parents=True, exist_ok=True)
         bcScriptPath.write_text(bcScript)
 
-    bcLoaderPath = files("bg_cliBuilder").joinpath("bg_cmdChainLoader.globalBashCompletion")
+    bcLoaderPath = files("bg_cliBuilder").joinpath("bg_cmdChainLoader.cliBuilder")
     bcLoader = bcLoaderPath.read_text()
-    bcLoaderPath = Path.home() / ".local" / "share" / "bg_cliBuilder" / "bg_cmdChainLoader.globalBashCompletion"
+    bcLoaderPath = Path.home() / ".local" / "share" / "bg_cliBuilder" / "bg_cmdChainLoader.cliBuilder"
     if not bcLoaderPath.exists():
         bcLoaderPath.parent.mkdir(parents=True, exist_ok=True)
         bcLoaderPath.write_text(bcLoader)

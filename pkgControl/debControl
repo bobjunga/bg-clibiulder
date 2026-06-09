@@ -1,0 +1,11 @@
+Source: bg-clibuilder
+Section: devel
+Priority: optional
+Maintainer: Robert E. Griffith <bobg@junga.com>
+Vcs-Browser: https://github.com/junga-com/bg-cliBuilder
+Vcs-git: git@github.com/junga-com/bg-cliBuilder
+
+Package: bg-clibuilder
+Architecture: all
+Depends: python3
+Description: Lightweight alternative to argparse for writing command line applications in python

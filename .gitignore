@@ -19,6 +19,8 @@ ENV/
 # Local project/generated state
 tags
 .bglocal/
+*.deb
+pkgControl/files
 
 # Packaging/build helpers
 pip-wheel-metadata/
